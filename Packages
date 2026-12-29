@@ -5,10 +5,10 @@ Maintainer: Développeur
 Installed-Size: 372
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader
 Filename: ./debs/com.custom.hotspotchangesecurity_1.0_iphoneos-arm64.deb
-Size: 35044
-MD5sum: c30680db791d53ba2539a7cb7f9bbdcd
-SHA1: 757cf96502d694a9dc771170003b8c5eda529997
-SHA256: c92bd1571cf011e104905f52e5fb41842b683b56d07870cdbae427c212022873
+Size: 34590
+MD5sum: 44d7509bcd34317c95f15976dbaf4753
+SHA1: 9c3599fea3900c97c26b5a39525df24a4fb0396f
+SHA256: 01a1bc0984f2f98b3c9afa8ca7de8d7ef3dcc61c84f1ddb0690927c5412a1d5b
 Section: Tweaks
 Description: Ajoute un sélecteur de sécurité Wi-Fi (Par défaut, Aucune, WPA1, WPA1/WPA2, WPA2, WPA2/WPA3, WPA3) et un sous-menu WEP dédié dans Partage de connexion et Réglages. Compatible iOS 12 (rootful) et iOS 16 (rootless).
 Author: Développeur
@@ -21,10 +21,10 @@ Maintainer: Développeur
 Installed-Size: 196
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader
 Filename: ./debs/com.custom.hotspotchangesecurity_1.0_iphoneos-arm.deb
-Size: 28886
-MD5sum: 87642d7ed67af6b4e3629f82c6bcfb54
-SHA1: 9f1577f269f490343bd4c7b6399f43e7681cf247
-SHA256: 8d860619d35980dcb5a4e73d600b9c58e748768fe09577aa8438ad0bb7cfddc6
+Size: 28520
+MD5sum: 89f5036c6eb2aaf542306656a4a60b8d
+SHA1: ac1f48ebe05aff965a5a5cf78f1edc566177cca3
+SHA256: 9a38738f716c221469a2b44d875cb7471df50ebbc096d898e523d4811c1916ed
 Section: Tweaks
 Description: Ajoute un sélecteur de sécurité Wi-Fi (Par défaut, Aucune, WPA1, WPA1/WPA2, WPA2, WPA2/WPA3, WPA3) et un sous-menu WEP dédié dans Partage de connexion et Réglages. Compatible iOS 12 (rootful) et iOS 16 (rootless).
 Author: Développeur
