@@ -1,0 +1,17 @@
+Origin: photosvideossecondesios12and16 Repo
+Label: photosvideossecondesios12and16
+Suite: stable
+Version: 1.0
+Codename: ios
+Architectures: iphoneos-arm iphoneos-arm64
+Components: main
+Description: Source APT pour HotspotChangeSecurity
+Date: Tue, 29 Dec 2026 19:49:19 +0000
+MD5Sum:
+ 6d38689acfc1c456406d4f9bbc493840 1460 Packages
+ 1ba851b8958d653ee39202e49b5766a7 637 Packages.gz
+ 4df117fd4fe49c66dd73211f07bd434c 755 Packages.bz2
+SHA256:
+ 0b56a97d7bb859829378296c11a64cb3c6e659fb8a586e33f51b8a12f779461b 1460 Packages
+ ff4a8f76697a442fab7dc05aa773812b450fa8d950424665061927250191a738 637 Packages.gz
+ 134c48c3b4856a9a2246627e8acb4aa664b70e54c3c0b48c3daf409b0d7124bb 755 Packages.bz2
