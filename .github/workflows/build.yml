@@ -1,69 +1,181 @@
-#!/usr/bin/env bash
-set -euo pipefail
+name: Build HotspotChangeSecurity (.deb Rootful + Rootless) & Publish APT Repo
 
-# Script autonome Linux : décompresse automatiquement un .zip s'il existe,
-# installe Theos + toolchain Linux + SDK iOS si absents, puis compile les .deb rootful ET rootless.
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-WORK_DIR="$ROOT_DIR"
+permissions:
+  contents: write
 
-if [ ! -f "$WORK_DIR/Makefile" ]; then
-  ZIP_FILE="$(find "$ROOT_DIR" -maxdepth 1 -name '*.zip' | head -n 1 || true)"
-  if [ -n "$ZIP_FILE" ]; then
-    echo "Archive détectée : $ZIP_FILE — décompression automatique..."
-    WORK_DIR="$ROOT_DIR/.build-src"
-    rm -rf "$WORK_DIR"
-    mkdir -p "$WORK_DIR"
-    unzip -q -o "$ZIP_FILE" -d "$WORK_DIR"
-    INNER_MAKEFILE="$(find "$WORK_DIR" -maxdepth 2 -name 'Makefile' | head -n 1 || true)"
-    if [ -n "$INNER_MAKEFILE" ]; then
-      WORK_DIR="$(dirname "$INNER_MAKEFILE")"
-    fi
-  else
-    echo "Erreur : aucun Makefile ni .zip trouvé dans $ROOT_DIR"
-    exit 1
-  fi
-fi
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-if ! command -v make >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1 || ! command -v dpkg-deb >/dev/null 2>&1; then
-  echo "Installation des outils requis..."
-  sudo apt-get update
-  sudo apt-get install -y build-essential git curl unzip dpkg fakeroot perl xz-utils zstd
-fi
+      - name: Auto-extract uploaded .zip (if present)
+        id: source
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Archive détectée : $ZIP_FILE"
+            rm -rf /tmp/hcs_src
+            mkdir -p /tmp/hcs_src
+            unzip -oq "$ZIP_FILE" -d /tmp/hcs_src
+            MF=$(find /tmp/hcs_src -maxdepth 3 -name "Makefile" | head -n 1 || true)
+            if [ -n "$MF" ]; then
+              cp -rf "$(dirname "$MF")/." .
+            else
+              cp -rf /tmp/hcs_src/. .
+            fi
+          fi
+          if [ -f "Makefile" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Aucun fichier .zip ni Makefile trouvé."
+            exit 1
+          fi
 
-export THEOS="${THEOS:-$HOME/theos}"
-if [ ! -d "$THEOS/makefiles" ]; then
-  echo "Installation de Theos dans $THEOS..."
-  git clone --recursive https://github.com/theos/theos.git "$THEOS"
-fi
+      - name: Install Linux build dependencies
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential fakeroot rsync curl unzip perl dpkg-dev \
+            bzip2 xz-utils libtinfo5 libncurses5 libz3-4 libxml2-utils \
+            libplist-utils libplist3 ca-certificates
 
-if [ ! -d "$THEOS/sdks" ] || [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null || true)" ]; then
-  echo "Téléchargement des SDK iOS..."
-  mkdir -p "$THEOS/sdks"
-  TMP_SDK="$(mktemp -d)"
-  curl -sL "https://github.com/theos/sdks/archive/refs/heads/master.zip" -o "$TMP_SDK/sdks.zip"
-  unzip -q "$TMP_SDK/sdks.zip" -d "$TMP_SDK"
-  cp -R "$TMP_SDK"/sdks-master/*.sdk "$THEOS/sdks/"
-  rm -rf "$TMP_SDK"
-fi
+      - name: Cache Theos, Toolchain & SDK
+        if: steps.source.outputs.ready == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/theos
+          key: theos-ubuntu22-sdk165-v1
 
-OUT_DIR="$ROOT_DIR/dist-debs"
-mkdir -p "$OUT_DIR"
+      - name: Setup Theos, iOS Toolchain & SDK
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          if [ ! -d "$HOME/theos/makefiles" ]; then
+            rm -rf "$HOME/theos"
+            git clone --depth=1 --recurse-submodules --shallow-submodules https://github.com/theos/theos.git "$HOME/theos"
+          fi
+          if [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/clang" ]; then
+            rm -rf /tmp/iostc /tmp/tc.tar.* "$HOME/theos/toolchain/linux/iphone"
+            mkdir -p /tmp/iostc "$HOME/theos/toolchain/linux/iphone"
+            if curl -fSL --retry 3 "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz" -o /tmp/tc.tar.xz; then
+              tar -xJf /tmp/tc.tar.xz -C /tmp/iostc
+            elif curl -fSL --retry 3 "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain.tar.xz" -o /tmp/tc.tar.xz; then
+              tar -xJf /tmp/tc.tar.xz -C /tmp/iostc
+            else
+              curl -fSL --retry 3 "https://github.com/sbingner/llvm-project/releases/download/v10.0.0-1/linux-ios-arm64e-clang-toolchain.tar.lzma" -o /tmp/tc.tar.lzma
+              tar --lzma -xf /tmp/tc.tar.lzma -C /tmp/iostc
+            fi
+            if [ -d /tmp/iostc/linux/iphone/bin ]; then
+              cp -a /tmp/iostc/linux/iphone/. "$HOME/theos/toolchain/linux/iphone/"
+            else
+              CLANG_BIN=$(find /tmp/iostc -maxdepth 4 -type f -name clang -path '*/bin/clang' | head -n 1)
+              TC_ROOT=$(dirname "$(dirname "$CLANG_BIN")")
+              cp -a "$TC_ROOT"/. "$HOME/theos/toolchain/linux/iphone/"
+            fi
+            rm -rf /tmp/iostc /tmp/tc.tar.*
+          fi
+          if [ ! -d "$HOME/theos/sdks/iPhoneOS16.5.sdk" ]; then
+            rm -rf "$HOME/theos/sdks"
+            git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks.git "$HOME/theos/sdks"
+            git -C "$HOME/theos/sdks" sparse-checkout set iPhoneOS16.5.sdk
+          fi
+          if [ -x "$HOME/theos/toolchain/linux/iphone/bin/ldid" ]; then
+            echo "$HOME/theos/toolchain/linux/iphone/bin" >> "$GITHUB_PATH"
+          fi
+          test -x "/usr/bin/plistutil"
+          for p in $(find "$HOME/theos" \( -type f -o -type l \) -name 'plistutil' 2>/dev/null); do
+            rm -f "$p"
+            ln -sf /usr/bin/plistutil "$p"
+          done
+          for p in $(find "$HOME/theos" \( -type f -o -type l \) -name 'plutil' 2>/dev/null); do
+            if ldd "$p" 2>&1 | grep -q 'not found'; then
+              rm -f "$p"
+              ln -sf /usr/bin/plistutil "$p"
+            fi
+          done
+          sudo ln -sf /usr/bin/plistutil /usr/local/bin/plistutil
+          test -x "$HOME/theos/toolchain/linux/iphone/bin/clang"
 
-echo "==> Compilation ROOTFUL (iPhone 7 · iOS 12.1.4)"
-cd "$WORK_DIR"
-rm -rf packages
-make clean || true
-make package FINALPACKAGE=1
-ROOTFUL_DEB="$(ls -t packages/*.deb | head -n 1)"
-cp -f "$ROOTFUL_DEB" "$OUT_DIR/HotspotChangeSecurity_v1.0_rootful_iphoneos-arm.deb"
+      - name: Build Rootful (.deb iphoneos-arm — iPhone 7 iOS 12.1.4)
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          export THEOS="$HOME/theos"
+          rm -rf packages
+          make clean || true
+          make package FINALPACKAGE=1
+          mkdir -p repo/debs
+          cp packages/*.deb repo/debs/
 
-echo "==> Compilation ROOTLESS (iPhone 8 Plus · iOS 16.7.15)"
-rm -rf packages
-make clean || true
-make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
-ROOTLESS_DEB="$(ls -t packages/*.deb | head -n 1)"
-cp -f "$ROOTLESS_DEB" "$OUT_DIR/HotspotChangeSecurity_v1.0_rootless_iphoneos-arm64.deb"
+      - name: Build Rootless (.deb iphoneos-arm64 — iPhone 8 Plus iOS 16.7.15)
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          export THEOS="$HOME/theos"
+          rm -rf packages
+          make clean || true
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          cp packages/*.deb repo/debs/
 
-echo "Terminé ! Les 2 paquets .deb sont disponibles dans : $OUT_DIR"
-ls -lh "$OUT_DIR"
+      - name: Generate APT Packages & Release metadata (with SHA256 hashes)
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          cd repo
+          dpkg-scanpackages -m ./debs > Packages
+          gzip -c9 Packages > Packages.gz
+          bzip2 -c9 Packages > Packages.bz2
+          {
+            echo "Origin: photosvideossecondesios12and16 Repo"
+            echo "Label: photosvideossecondesios12and16"
+            echo "Suite: stable"
+            echo "Version: 1.0"
+            echo "Codename: ios"
+            echo "Architectures: iphoneos-arm iphoneos-arm64"
+            echo "Components: main"
+            echo "Description: Source APT pour HotspotChangeSecurity"
+            echo "Date: $(LC_ALL=C date -Ru)"
+            echo "MD5Sum:"
+            for f in Packages Packages.gz Packages.bz2; do
+              printf " %s %s %s\n" "$(md5sum "$f" | awk '{print $1}')" "$(wc -c < "$f" | tr -d ' ')" "$f"
+            done
+            echo "SHA256:"
+            for f in Packages Packages.gz Packages.bz2; do
+              printf " %s %s %s\n" "$(sha256sum "$f" | awk '{print $1}')" "$(wc -c < "$f" | tr -d ' ')" "$f"
+            done
+          } > Release
+
+      - name: Upload built .deb artifacts
+        if: steps.source.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: HotspotChangeSecurity-v1.0-debs
+          path: repo/debs/*.deb
+
+      - name: Publish .deb files to GitHub Releases
+        if: steps.source.outputs.ready == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0
+          name: HotspotChangeSecurity v1.0
+          body: |
+            Paquets compilés automatiquement via Theos :
+            - Rootful (iphoneos-arm) : iPhone 7 (iOS 12.1.4)
+            - Rootless (iphoneos-arm64) : iPhone 8 Plus (iOS 16.7.15)
+          files: repo/debs/*.deb
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish repo to GitHub Pages (gh-pages)
+        if: steps.source.outputs.ready == 'true'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./repo
