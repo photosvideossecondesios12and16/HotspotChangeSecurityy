@@ -25,11 +25,15 @@ jobs:
             rm -rf /tmp/hcs_src
             mkdir -p /tmp/hcs_src
             unzip -oq "$ZIP_FILE" -d /tmp/hcs_src
-            MF=$(find /tmp/hcs_src -maxdepth 3 -name "Makefile" | head -n 1 || true)
-            if [ -n "$MF" ]; then
-              cp -rf "$(dirname "$MF")/." .
-            else
+            if [ -f "/tmp/hcs_src/control" ] && [ -f "/tmp/hcs_src/Makefile" ]; then
               cp -rf /tmp/hcs_src/. .
+            else
+              CTRL=$(find /tmp/hcs_src -maxdepth 3 -name "control" | head -n 1 || true)
+              if [ -n "$CTRL" ]; then
+                cp -rf "$(dirname "$CTRL")/." .
+              else
+                cp -rf /tmp/hcs_src/. .
+              fi
             fi
           fi
           if [ -f "Makefile" ]; then
