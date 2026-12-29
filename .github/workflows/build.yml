@@ -54,14 +54,14 @@ echo "==> Compilation ROOTFUL (iPhone 7 · iOS 12.1.4)"
 cd "$WORK_DIR"
 rm -rf packages
 make clean || true
-make package FINALPACKAGE=1 ROOTLESS=0
+make package FINALPACKAGE=1
 ROOTFUL_DEB="$(ls -t packages/*.deb | head -n 1)"
 cp -f "$ROOTFUL_DEB" "$OUT_DIR/HotspotChangeSecurity_v1.0_rootful_iphoneos-arm.deb"
 
 echo "==> Compilation ROOTLESS (iPhone 8 Plus · iOS 16.7.15)"
 rm -rf packages
 make clean || true
-make package FINALPACKAGE=1 ROOTLESS=1
+make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 ROOTLESS_DEB="$(ls -t packages/*.deb | head -n 1)"
 cp -f "$ROOTLESS_DEB" "$OUT_DIR/HotspotChangeSecurity_v1.0_rootless_iphoneos-arm64.deb"
 
