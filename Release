@@ -6,12 +6,12 @@ Codename: ios
 Architectures: iphoneos-arm iphoneos-arm64
 Components: main
 Description: Source APT pour HotspotChangeSecurity
-Date: Tue, 29 Dec 2026 22:10:25 +0000
+Date: Tue, 29 Dec 2026 22:29:15 +0000
 MD5Sum:
- ab84251a359cc54d6c5a5dedfcd51b9f 1460 Packages
- d1354fbc37200585090845f037ebcc59 638 Packages.gz
- 565dabd82b342cf3adaefab229892dd8 757 Packages.bz2
+ 70182f8defd44c8e75c4cce15a58322f 1460 Packages
+ 6516678c5c4092866354763ae4fe6a64 638 Packages.gz
+ a981aa5b9686351c8cb7281ec09c48a8 758 Packages.bz2
 SHA256:
- 13a55e0c3c5797ba2285df3a4758eabebb2b627431bd32d3fd3beba8c8f5a30d 1460 Packages
- d1ae0179317822e22161a2e01ee6d61b2477e9488fcfff8cf24aeee5a8e14193 638 Packages.gz
- e406b9c4d7f149dca4c1cb5a090280335c023f0e4ddab6bd59c27e7e075749d4 757 Packages.bz2
+ d478acf2068a35108d2d66bada4163e0aa73c9f2c2967181e3a03142675cd822 1460 Packages
+ d57c10f52641ffb53c47b13e04c8859859242f3728a7f70c5d6015b43956179c 638 Packages.gz
+ d1e206d63e1a6dc9ba1a642af54935e9b8f3852bccf1f320de3ebf03ac33b765 758 Packages.bz2
