@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Script autonome Linux : décompresse automatiquement un .zip s'il existe,
+# installe Theos + toolchain Linux + SDK iOS si absents, puis compile les .deb rootful ET rootless.
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORK_DIR="$ROOT_DIR"
+
+if [ ! -f "$WORK_DIR/Makefile" ]; then
+  ZIP_FILE="$(find "$ROOT_DIR" -maxdepth 1 -name '*.zip' | head -n 1 || true)"
+  if [ -n "$ZIP_FILE" ]; then
+    echo "Archive détectée : $ZIP_FILE — décompression automatique..."
+    WORK_DIR="$ROOT_DIR/.build-src"
+    rm -rf "$WORK_DIR"
+    mkdir -p "$WORK_DIR"
+    unzip -q -o "$ZIP_FILE" -d "$WORK_DIR"
+    INNER_MAKEFILE="$(find "$WORK_DIR" -maxdepth 2 -name 'Makefile' | head -n 1 || true)"
+    if [ -n "$INNER_MAKEFILE" ]; then
+      WORK_DIR="$(dirname "$INNER_MAKEFILE")"
+    fi
+  else
+    echo "Erreur : aucun Makefile ni .zip trouvé dans $ROOT_DIR"
+    exit 1
+  fi
+fi
+
+if ! command -v make >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1 || ! command -v dpkg-deb >/dev/null 2>&1; then
+  echo "Installation des outils requis..."
+  sudo apt-get update
+  sudo apt-get install -y build-essential git curl unzip dpkg fakeroot perl xz-utils zstd
+fi
+
+export THEOS="${THEOS:-$HOME/theos}"
+if [ ! -d "$THEOS/makefiles" ]; then
+  echo "Installation de Theos dans $THEOS..."
+  git clone --recursive https://github.com/theos/theos.git "$THEOS"
+fi
+
+if [ ! -d "$THEOS/sdks" ] || [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null || true)" ]; then
+  echo "Téléchargement des SDK iOS..."
+  mkdir -p "$THEOS/sdks"
+  TMP_SDK="$(mktemp -d)"
+  curl -sL "https://github.com/theos/sdks/archive/refs/heads/master.zip" -o "$TMP_SDK/sdks.zip"
+  unzip -q "$TMP_SDK/sdks.zip" -d "$TMP_SDK"
+  cp -R "$TMP_SDK"/sdks-master/*.sdk "$THEOS/sdks/"
+  rm -rf "$TMP_SDK"
+fi
+
+OUT_DIR="$ROOT_DIR/dist-debs"
+mkdir -p "$OUT_DIR"
+
+echo "==> Compilation ROOTFUL (iPhone 7 · iOS 12.1.4)"
+cd "$WORK_DIR"
+rm -rf packages
+make clean || true
+make package FINALPACKAGE=1
+ROOTFUL_DEB="$(ls -t packages/*.deb | head -n 1)"
+cp -f "$ROOTFUL_DEB" "$OUT_DIR/HotspotChangeSecurity_v1.0_rootful_iphoneos-arm.deb"
+
+echo "==> Compilation ROOTLESS (iPhone 8 Plus · iOS 16.7.15)"
+rm -rf packages
+make clean || true
+make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+ROOTLESS_DEB="$(ls -t packages/*.deb | head -n 1)"
+cp -f "$ROOTLESS_DEB" "$OUT_DIR/HotspotChangeSecurity_v1.0_rootless_iphoneos-arm64.deb"
+
+echo "Terminé ! Les 2 paquets .deb sont disponibles dans : $OUT_DIR"
+ls -lh "$OUT_DIR"
