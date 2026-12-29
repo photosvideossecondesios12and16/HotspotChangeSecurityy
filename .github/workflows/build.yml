@@ -19,7 +19,7 @@ jobs:
       - name: Auto-extract uploaded .zip (if present)
         id: source
         run: |
-          ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1 || true)
+          ZIP_FILE=$(find . -maxdepth 4 -name "*.zip" | head -n 1 || true)
           if [ -n "$ZIP_FILE" ]; then
             echo "Archive détectée : $ZIP_FILE"
             rm -rf /tmp/hcs_src
